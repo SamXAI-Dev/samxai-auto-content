@@ -1,247 +1,209 @@
+
 import os
 import re
-import asyncio
 import subprocess
-import xml.etree.ElementTree as ET
-from PIL import Image, ImageDraw, ImageFont
+import requests
 import edge_tts
+import asyncio
+import textwrap
+import xml.etree.ElementTree as ET
 
-WIDTH, HEIGHT = 1080, 1920
-FPS = 30
-SCENE_SECONDS = 7.5
+from PIL import Image, ImageDraw, ImageFont
+
+# ---------------- SETTINGS ----------------
+
+BRAND = "SAMXAI DEVELOPER"
+OUTPUT = "output"
+WIDTH = 720
+HEIGHT = 1280
+DURATION = 45
 VOICE = "en-US-GuyNeural"
 
-RSS_URL = (
-    "https://news.google.com/rss/search?"
-    "q=Android+apps+OR+AI+tools&hl=en-IN&gl=IN&ceid=IN:en"
-)
+os.makedirs(OUTPUT, exist_ok=True)
+
+# ---------------- NEWS ----------------
+
+def get_news():
+    url = "https://news.google.com/rss/search?q=Android+AI+technology&hl=en-IN&gl=IN&ceid=IN:en"
+
+    try:
+        response = requests.get(url, timeout=20)
+        response.raise_for_status()
+
+        root = ET.fromstring(response.content)
+        item = root.find(".//item")
+
+        if item is not None:
+            title = item.findtext("title", "Latest technology update")
+            title = re.sub(r"\s+-\s+[^-]+$", "", title)
+            return title.strip()
+
+    except Exception as error:
+        print("News error:", error)
+
+    return "The latest Android and AI technology updates"
+
+# ---------------- SCRIPT ----------------
+
+def make_script(topic):
+    return [
+        f"Stop scrolling! Here's a technology update you should know about.",
+        f"Today's topic is {topic}.",
+        "Technology is changing fast, and Android and artificial intelligence are leading the way.",
+        "This development could be worth watching if you love smartphones, apps, and new technology.",
+        "Keep following trusted updates before making decisions based on headlines.",
+        "Follow SAMXAI DEVELOPER for more useful technology updates every day."
+    ]
+
+# ---------------- VOICE ----------------
+
+async def make_voice(script):
+    narration = " ".join(script)
+
+    communicate = edge_tts.Communicate(
+        narration,
+        VOICE,
+        rate="+8%",
+        volume="+0%"
+    )
+
+    await communicate.save(f"{OUTPUT}/voice.mp3")
+
+# ---------------- IMAGES ----------------
 
 def get_font(size, bold=False):
-    paths = [
+    candidates = [
         "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"
         if bold else
         "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"
     ]
-    for path in paths:
+
+    for path in candidates:
         if os.path.exists(path):
             return ImageFont.truetype(path, size)
+
     return ImageFont.load_default()
 
-def get_topic():
-    response = requests_get(RSS_URL)
-    root = ET.fromstring(response)
-    items = root.findall(".//item")
-    if not items:
-        raise RuntimeError("No technology topics found.")
-
-    title = items[0].findtext("title", "Useful AI technology")
-    title = title.split(" - ")[0].strip()
-    return title[:100]
-
-def requests_get(url):
-    import requests
-    response = requests.get(
-        url,
-        timeout=30,
-        headers={"User-Agent": "Mozilla/5.0"}
-    )
-    response.raise_for_status()
-    return response.text
-
-def make_script(topic):
-    clean = topic.rstrip(" .!?")
-    return [
-        ("STOP SCROLLING", 
-         f"Here is a technology update you should not miss. "
-         f"Today's topic is {clean}."),
-        ("WHAT'S HAPPENING?",
-         f"This topic is getting attention in the world of Android "
-         f"and artificial intelligence. But what does it actually mean?"),
-        ("WHY IT MATTERS",
-         "The important thing is how technology can save time, "
-         "make everyday tasks easier, and open up new possibilities."),
-        ("WHAT TO CHECK",
-         "Before trying any new app or tool, check its features, "
-         "recent reviews, privacy policy, and whether it is trustworthy."),
-        ("OUR TAKE",
-         "Do not follow every trend blindly. Explore the technology, "
-         "test it carefully, and decide whether it is genuinely useful."),
-        ("FOLLOW FOR MORE",
-         "Want more useful Android apps, AI tools, and tech updates? "
-         "Follow SAMXAI DEVELOPER. Share this with a friend!")
-    ]
-
-def wrap_text(draw, text, font, max_width):
-    words = text.split()
-    lines, line = [], ""
-
-    for word in words:
-        test = (line + " " + word).strip()
-        if draw.textbbox((0, 0), test, font=font)[2] <= max_width:
-            line = test
-        else:
-            if line:
-                lines.append(line)
-            line = word
-
-    if line:
-        lines.append(line)
-
-    return lines
-
-def make_scene(index, heading, caption, topic):
-    image = Image.new("RGB", (WIDTH, HEIGHT), (7, 13, 31))
+def make_scene(text, number):
+    image = Image.new("RGB", (WIDTH, HEIGHT), (8, 13, 35))
     draw = ImageDraw.Draw(image)
 
-    # Decorative neon-style circles and lines
-    for i in range(5):
-        x = 780 + i * 35
-        draw.ellipse(
-            (x - 180, 180 + i * 90, x + 180, 540 + i * 90),
-            outline=(15, 90 + i * 15, 160 + i * 12),
-            width=5
+    # Decorative background
+    draw.ellipse((420, -150, 900, 330), outline=(25, 75, 150), width=5)
+    draw.ellipse((-200, 900, 350, 1450), outline=(20, 65, 130), width=5)
+
+    # Branding
+    draw.text(
+        (45, 55),
+        BRAND,
+        font=get_font(25, True),
+        fill=(70, 190, 255)
+    )
+
+    draw.line((45, 105, WIDTH - 45, 105), fill=(45, 100, 180), width=3)
+
+    # Scene number
+    draw.text(
+        (45, 175),
+        f"TECH UPDATE  |  0{number}",
+        font=get_font(23, True),
+        fill=(255, 190, 70)
+    )
+
+    # Main text
+    font = get_font(43, True)
+    lines = textwrap.wrap(text, width=23)
+
+    y = 390
+    for line in lines:
+        draw.text((45, y), line, font=font, fill="white")
+        y += 65
+
+    # Footer
+    draw.text(
+        (45, HEIGHT - 105),
+        "FOLLOW FOR MORE TECH UPDATES",
+        font=get_font(20, True),
+        fill=(80, 190, 255)
+    )
+
+    image.save(f"{OUTPUT}/scene_{number}.png", optimize=True)
+
+# ---------------- VIDEO ----------------
+
+def make_video():
+    script = make_script(get_news())
+
+    with open(f"{OUTPUT}/script.txt", "w", encoding="utf-8") as file:
+        file.write("\n".join(script))
+
+    asyncio.run(make_voice(script))
+
+    for i, line in enumerate(script):
+        make_scene(line, i + 1)
+
+    # Create a single video from all six scenes.
+    inputs = []
+    filters = []
+
+    for i in range(6):
+        inputs += ["-loop", "1", "-t", "7.5", "-i", f"{OUTPUT}/scene_{i+1}.png"]
+
+        filters.append(
+            f"[{i}:v]scale={WIDTH}:{HEIGHT},"
+            f"zoompan=z='min(zoom+0.0008,1.06)':"
+            f"x='iw/2-(iw/zoom/2)':"
+            f"y='ih/2-(ih/zoom/2)':"
+            f"d=188:s={WIDTH}x{HEIGHT}:fps=25,"
+            f"setsar=1[v{i}]"
         )
 
-    draw.rounded_rectangle(
-        (55, 65, 1025, 180),
-        radius=38,
-        fill=(15, 31, 61),
-        outline=(30, 160, 220),
-        width=3
-    )
+    joined = "".join(f"[v{i}]" for i in range(6))
+    filters.append(f"{joined}concat=n=6:v=1:a=0[outv]")
 
-    brand_font = get_font(43, True)
-    draw.text(
-        (95, 95),
-        "SAMXAI DEVELOPER",
-        font=brand_font,
-        fill=(75, 220, 255)
-    )
-
-    small_font = get_font(34, True)
-    draw.text(
-        (75, 300),
-        f"TECH UPDATE  /  0{index + 1}",
-        font=small_font,
-        fill=(255, 185, 75)
-    )
-
-    heading_font = get_font(88, True)
-    y = 520
-    for line in wrap_text(draw, heading, heading_font, 900):
-        draw.text((75, y), line, font=heading_font, fill="white")
-        y += 110
-
-    # Topic panel
-    draw.rounded_rectangle(
-        (65, 900, 1015, 1450),
-        radius=45,
-        fill=(15, 29, 57),
-        outline=(36, 113, 174),
-        width=4
-    )
-
-    body_font = get_font(49)
-    y = 1010
-    for line in wrap_text(draw, caption, body_font, 830):
-        draw.text((115, y), line, font=body_font, fill=(225, 235, 250))
-        y += 75
-
-    footer_font = get_font(35, True)
-    draw.text(
-        (75, 1690),
-        "ANDROID  •  AI  •  TECHNOLOGY",
-        font=footer_font,
-        fill=(75, 220, 255)
-    )
-
-    draw.text(
-        (75, 1780),
-        "FOLLOW FOR MORE TECH",
-        font=get_font(38, True),
-        fill=(255, 185, 75)
-    )
-
-    image.save(f"output/scene_{index}.png")
-
-async def create_voice(script):
-    narration = " ".join(caption for _, caption in script)
-    communicate = edge_tts.Communicate(
-        narration,
-        VOICE,
-        rate="-5%",
-        pitch="-2Hz"
-    )
-    await communicate.save("output/voice.mp3")
-    with open("output/script.txt", "w", encoding="utf-8") as f:
-        f.write(narration)
-
-def create_video(script, topic):
-    os.makedirs("output", exist_ok=True)
-    concat_file = "output/clips.txt"
-
-    for i, (heading, caption) in enumerate(script):
-        make_scene(i, heading, caption, topic)
-
-        clip = f"output/clip_{i}.mp4"
-        frames = int(SCENE_SECONDS * FPS)
-
-        subprocess.run([
-            "ffmpeg", "-y",
-            "-loop", "1",
-            "-i", f"output/scene_{i}.png",
-            "-vf",
-            f"zoompan=z='min(zoom+0.0005,1.08)':"
-            f"d={frames}:s={WIDTH}x{HEIGHT}:fps={FPS},"
-            "format=yuv420p",
-            "-t", str(SCENE_SECONDS),
-            "-an",
-            "-c:v", "libx264",
-            "-preset", "ultrafast",
-            "-pix_fmt", "yuv420p",
-            clip
-        ], check=True)
-
-    with open(concat_file, "w", encoding="utf-8") as f:
-        for i in range(len(script)):
-            f.write(f"file 'clip_{i}.mp4'\n")
-
-    subprocess.run([
+    command = [
         "ffmpeg", "-y",
-        "-f", "concat",
-        "-safe", "0",
-        "-i", "output/clips.txt",
-        "-c", "copy",
-        "output/visuals.mp4"
-    ], check=True)
-
-    subprocess.run([
-        "ffmpeg", "-y",
-        "-i", "output/visuals.mp4",
-        "-i", "output/voice.mp3",
-        "-filter_complex",
-        "[1:a]apad=pad_dur=45[a]",
-        "-map", "0:v",
-        "-map", "[a]",
-        "-t", "45",
-        "-c:v", "copy",
-        "-c:a", "aac",
-        "-b:a", "192k",
+        *inputs,
+        "-filter_complex", ";".join(filters),
+        "-map", "[outv]",
+        "-t", str(DURATION),
+        "-an",
+        "-c:v", "libx264",
+        "-preset", "medium",
+        "-crf", "28",
+        "-maxrate", "1200k",
+        "-bufsize", "2400k",
+        "-pix_fmt", "yuv420p",
         "-movflags", "+faststart",
-        "output/samxai-short.mp4"
-    ], check=True)
+        f"{OUTPUT}/visuals.mp4"
+    ]
 
-async def main():
-    os.makedirs("output", exist_ok=True)
-    topic = get_topic()
-    print("Selected topic:", topic)
+    subprocess.run(command, check=True)
 
-    script = make_script(topic)
-    await create_voice(script)
-    create_video(script, topic)
+    # Combine video and narration, compressing the final result.
+    final_command = [
+        "ffmpeg", "-y",
+        "-i", f"{OUTPUT}/visuals.mp4",
+        "-i", f"{OUTPUT}/voice.mp3",
+        "-map", "0:v:0",
+        "-map", "1:a:0",
+        "-t", str(DURATION),
+        "-c:v", "libx264",
+        "-preset", "medium",
+        "-crf", "28",
+        "-maxrate", "1200k",
+        "-bufsize", "2400k",
+        "-pix_fmt", "yuv420p",
+        "-c:a", "aac",
+        "-b:a", "96k",
+        "-movflags", "+faststart",
+        f"{OUTPUT}/samxai-short.mp4"
+    ]
 
-    print("Professional 45-second video created.")
+    subprocess.run(final_command, check=True)
+
+    print("VIDEO CREATED SUCCESSFULLY!")
 
 if __name__ == "__main__":
-    asyncio.run(main())
+    make_video()
             
