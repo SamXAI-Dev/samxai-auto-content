@@ -12,7 +12,7 @@ permissions:
 jobs:
   create-video:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
 
     steps:
       - name: Get project files
@@ -36,11 +36,11 @@ jobs:
         run: |
           python main.py
 
-      - name: Save generated video
+      - name: Save final video only
         uses: actions/upload-artifact@v4
         with:
-          name: samxai-daily-video
-          path: output/
+          name: SAMXAI-DEVELOPER-VIDEO
+          path: output/samxai-short.mp4
           if-no-files-found: error
           retention-days: 7
           
