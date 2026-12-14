@@ -1,46 +1,71 @@
-
-name: SAMXAI Daily Content
+name: SAMXAI Daily Draft
 
 on:
-  workflow_dispatch:
   schedule:
-    - cron: "30 4 * * *"
+    - cron: "30 4 * * *" # 10:00 AM India time
+  workflow_dispatch:
+    inputs:
+      topic:
+        description: "Optional topic hint (leave blank for RSS discovery)"
+        required: false
+        type: string
 
 permissions:
   contents: read
 
-jobs:
-  create-video:
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
+concurrency:
+  group: samxai-daily-draft
+  cancel-in-progress: false
 
+jobs:
+  generate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
     steps:
-      - name: Get project files
+      - name: Checkout repository
         uses: actions/checkout@v4
 
       - name: Set up Python
         uses: actions/setup-python@v5
         with:
           python-version: "3.11"
+          cache: "pip"
 
       - name: Install FFmpeg
         run: |
           sudo apt-get update
-          sudo apt-get install -y ffmpeg
+          sudo apt-get install -y ffmpeg fonts-dejavu-core
 
-      - name: Install Python packages
+      - name: Install Python dependencies
         run: |
+          python -m pip install --upgrade pip
           pip install -r requirements.txt
 
-      - name: Generate video
-        run: |
-          python main.py
+      - name: Generate video draft
+        env:
+          VIDEO_TARGET_SECONDS: "45"
+          TTS_VOICE: "en-US-GuyNeural"
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          R2_BUCKET_NAME: ${{ secrets.R2_BUCKET_NAME }}
+          R2_PUBLIC_BASE_URL: ${{ secrets.R2_PUBLIC_BASE_URL }}
+          SAMXAI_WORKER_API_URL: ${{ secrets.SAMXAI_WORKER_API_URL }}
+          SAMXAI_WORKER_API_TOKEN: ${{ secrets.SAMXAI_WORKER_API_TOKEN }}
+        run: python main.py
 
-      - name: Save final video only
+      - name: Validate output files
+        run: |
+          test -s output/samxai-short.mp4
+          test -s output/video_metadata.json
+          ffprobe -v error -show_entries format=duration -of default=noprint_wrappers=1:nokey=1 output/samxai-short.mp4
+
+      - name: Upload review artifact
         uses: actions/upload-artifact@v4
         with:
-          name: SAMXAI-DEVELOPER-VIDEO
-          path: output/samxai-short.mp4
-          if-no-files-found: error
+          name: samxai-draft-${{ github.run_number }}
+          path: |
+            output/samxai-short.mp4
+            output/video_metadata.json
+            output/research.json
           retention-days: 7
-          

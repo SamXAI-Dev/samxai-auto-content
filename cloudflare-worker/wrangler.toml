@@ -1,0 +1,17 @@
+name = "samxai-creator"
+main = "src/index.ts"
+compatibility_date = "2026-12-01"
+compatibility_flags = ["nodejs_compat"]
+
+[vars]
+APP_NAME = "SAMXAI DEVELOPER Creator"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "samxai_creator"
+database_id = "REPLACE_WITH_D1_DATABASE_ID"
+migrations_dir = "migrations"
+
+[[r2_buckets]]
+binding = "VIDEOS"
+bucket_name = "samxai-video-drafts"
